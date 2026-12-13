@@ -1,0 +1,54 @@
+# --- Папки сборки (CMake) ---
+build/
+build-asan/
+build-rel/
+build-tsan/
+cmake-build-*/
+
+# --- Артефакты CMake (если вдруг соберешь в корне) ---
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+install_manifest.txt
+
+# --- Базы данных SQLite ---
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# --- Логи и временные файлы ---
+*.log
+*.out
+*.tmp
+
+# --- Бинарники, библиотеки и объектные файлы ---
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.exe
+*.out
+broker_server
+broker_tests
+broker_load_client
+
+# --- Отчеты санитайзеров (ASan/TSan) ---
+*.sanitizer
+asan.*
+tsan.*
+ubsan.*
+
+# --- Настройки IDE и редакторов ---
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# --- Файлы ОС (Windows/Mac) ---
+.DS_Store
+Thumbs.db
+desktop.ini
