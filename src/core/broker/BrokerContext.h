@@ -1,21 +1,24 @@
-#pragma once
-
-// BrokerContext — набор зависимостей ConnectionHandler'а.
-// Один struct вместо растущего списка параметров.
+// BrokerContext (.h) — контейнер зависимостей для ConnectionHandler (внедрение зависимостей).
 //
-// Все поля nullable: в юнит-тестах ConnectionHandler работает
-// в изоляции (всё nullptr), в проде — все заполнены BrokerServer'ом.
+// Назначение: объединяет указатели на подсистемы брокера в одну структуру,
+// заменяя растущий список параметров конструктора; в юнит-тестах поля равны nullptr.
+//
+// Особенности реализации (.h): агрегатная структура с дефолтной инициализацией nullptr;
+// используются предварительные объявления классов вместо включения заголовков
+// для снижения связности и ускорения компиляции.
+
+#pragma once
 
 #include <cstdint>
 
-class PersistenceManager;
-class MessageQueue;
-class PendingBuffer;
-class DeliveryTracker;
+class PersistenceManager; // предварительное объявление для указателя
+class MessageQueue; // предварительное объявление для указателя
+class PendingBuffer; // предварительное объявление для указателя
+class DeliveryTracker; // предварительное объявление для указателя
 
-struct BrokerContext {
-    PersistenceManager* pm      = nullptr;  // persist message/ack
-    MessageQueue*       mq      = nullptr;  // push PUBLISH (production)
-    PendingBuffer*      pb      = nullptr;  // recovered pending на SUBSCRIBE
-    DeliveryTracker*    tracker = nullptr;  // retry tracking
+struct BrokerContext { // агрегатная структура зависимостей обработчика клиента
+    PersistenceManager* pm = nullptr; // указатель на менеджер персистентности (запись сообщений и ACK)
+    MessageQueue* mq = nullptr; // указатель на очередь сообщений (постановка PUBLISH в рабочем режиме)
+    PendingBuffer* pb = nullptr; // указатель на буфер восстановленных сообщений (доставка при SUBSCRIBE)
+    DeliveryTracker* tracker = nullptr; // указатель на трекер доставки (учёт ACK и повторных отправок)
 };

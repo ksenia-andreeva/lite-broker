@@ -1,20 +1,13 @@
-#pragma once
+// ThreadPool (.h) — пул потоков фиксированного размера для выполнения задач.
+//
+// Назначение: выполняет std::function<void()> задачи в ограниченном наборе рабочих потоков;
+// поддерживает постановку задач (submit) и плавную остановку с доработкой очереди (shutdown).
+//
+// Особенности реализации (.h): внутренняя очередь задач не ограничена (acceptor не должен
+// блокироваться); shutdown идемпотентен через std::once_flag; копирование запрещено;
+// пул должен переживать свои потоки (join в shutdown/деструкторе).
 
-// ThreadPool — пул фиксированного размера для выполнения задач.
-//
-// Модель: N потоков-воркеров, каждый в цикле берёт std::function<void()>
-// из внутренней очереди и выполняет. Задачи кладутся через submit().
-//
-// Очередь НЕ ограничена. Осознанный выбор: acceptor (TcpServer) не должен
-// блокироваться на submit — иначе медленные клиенты затормозят приём новых.
-// Риск: если задачи копятся быстрее, чем выполняются, память растёт.
-// В проде — bounded с политикой drop/block; для курсовой приемлемо.
-//
-// shutdown() graceful: дожидается завершения уже лежащих в очереди задач,
-// потом join'ит потоки. Вызывается из ~ThreadPool, можно и явно.
-//
-// Нельзя вызывать shutdown() из задачи, выполняемой в этом же пуле:
-// join самого себя — std::system_error. Это стандартное ограничение.
+#pragma once
 
 #include <condition_variable>
 #include <cstddef>
@@ -24,35 +17,27 @@
 #include <thread>
 #include <vector>
 
-class ThreadPool {
+class ThreadPool { // пул фиксированного числа рабочих потоков
 public:
-    // Бросает std::invalid_argument, если n_threads == 0.
-    explicit ThreadPool(std::size_t n_threads);
-    ~ThreadPool();
+    explicit ThreadPool(std::size_t n_threads); // конструктор: создаёт и запускает n_threads воркеров (бросает при 0)
+    ~ThreadPool(); // деструктор: вызывает shutdown() и дожидается завершения потоков
 
-    ThreadPool(const ThreadPool&) = delete;
-    ThreadPool& operator=(const ThreadPool&) = delete;
+    ThreadPool(const ThreadPool&) = delete; // запрет копирования (владеет потоками и синхронизацией)
+    ThreadPool& operator=(const ThreadPool&) = delete; // запрет присваивания
 
-    // Положить задачу в очередь. Бросает std::runtime_error,
-    // если пул уже остановлен, и std::invalid_argument для пустой задачи.
-    void submit(std::function<void()> task);
+    void submit(std::function<void()> task); // ставит задачу в очередь (бросает при остановленном пуле или пустой задаче)
+    void shutdown(); // плавная остановка: дорабатывает очередь и join'ит потоки (идемпотентно)
 
-    // Остановить пул: дождаться завершения текущих задач и join'ить потоки.
-    // Идемпотентно. Можно вызывать из любого потока, кроме воркеров пула.
-    void shutdown();
-
-    // Число потоков (== n_threads из конструктора).
-    std::size_t size() const { return n_threads_; }
+    std::size_t size() const { return n_threads_; } // число рабочих потоков (неизменно)
 
 private:
-    void worker_loop();
+    void worker_loop(); // главный цикл воркера: ждёт задачу, забирает, выполняет вне лока
 
-    const std::size_t n_threads_;
-    std::vector<std::thread> threads_;
-
-    mutable std::mutex mtx_;
-    std::condition_variable cv_;
-    std::queue<std::function<void()>> tasks_;
-    bool stop_ = false;      // под mtx_
-    std::once_flag shutdown_once_;
+    const std::size_t n_threads_; // количество воркеров
+    std::vector<std::thread> threads_; // массив потоков-воркеров
+    mutable std::mutex mtx_; // мьютекс для защиты очереди задач и флага stop_
+    std::condition_variable cv_; // условная переменная для пробуждения воркеров
+    std::queue<std::function<void()>> tasks_; // неограниченная очередь задач (FIFO)
+    bool stop_ = false; // флаг остановки (под mtx_)
+    std::once_flag shutdown_once_; // защита от повторного выполнения shutdown()
 };

@@ -1,52 +1,42 @@
-#pragma once
+// Statement (.h) — RAII-обёртка над sqlite3_stmt (подготовленный SQL-запрос).
+//
+// Назначение: привязка параметров, выполнение шагов, чтение колонок и автоматический
+// sqlite3_finalize в деструкторе (защита от утечек statement'ов).
+//
+// Особенности реализации (.h): только перемещение (move-only), индексы bind — 1-based,
+// индексы колонок — 0-based; step() возвращает true на SQLITE_ROW и false на SQLITE_DONE.
 
-// Statement — RAII-обёртка над sqlite3_stmt.
-//
-//   Statement stmt(db, "INSERT INTO t VALUES (?)");
-//   stmt.bind(1, 42);
-//   stmt.step();   // деструктор: sqlite3_finalize
-//
-// Без RAII забудешь finalize на одной из веток (особенно при исключении) —
-// утечка памяти и statement'ов (SQLite имеет лимит на их число).
-//
-// step() возвращает true при SQLITE_ROW (есть строка), false при SQLITE_DONE.
-// Ошибка — std::runtime_error.
+#pragma once
 
 #include <cstdint>
 #include <string>
 
-struct sqlite3;
-struct sqlite3_stmt;
+struct sqlite3; // предварительное объявление
+struct sqlite3_stmt; // предварительное объявление
 
-class Statement {
+class Statement { // RAII-обёртка для sqlite3_stmt
 public:
-    Statement(sqlite3* db, const std::string& sql);
-    ~Statement();
+    Statement(sqlite3* db, const std::string& sql); // компилирует SQL, бросает при ошибке prepare
+    ~Statement(); // освобождает statement через sqlite3_finalize
+    Statement(const Statement&) = delete; // запрет копирования (владеет stmt_)
+    Statement& operator=(const Statement&) = delete; // запрет присваивания
+    Statement(Statement&& other) noexcept; // перемещение владения stmt_
+    Statement& operator=(Statement&& other) noexcept; // перемещающее присваивание с финализацией старого
 
-    Statement(const Statement&) = delete;
-    Statement& operator=(const Statement&) = delete;
-    Statement(Statement&& other) noexcept;
-    Statement& operator=(Statement&& other) noexcept;
+    void bind(int index, int64_t value); // привязывает 64-битное целое (индекс 1-based)
+    void bind(int index, const std::string& value); // привязывает строку с копированием
+    void bind(int index, const char* value); // привязывает C-строку (nullptr -> SQL NULL)
+    void bind_null(int index); // привязывает SQL NULL
 
-    // Индексы 1-based (SQLite).
-    void bind(int index, int64_t value);
-    void bind(int index, const std::string& value);
-    void bind(int index, const char* value);   // nullptr → SQL NULL
-    void bind_null(int index);
+    bool step(); // выполняет шаг: true при SQLITE_ROW, false при SQLITE_DONE, иначе исключение
+    void reset(); // сбрасывает statement и очищает привязки для повторного использования
 
-    // true = SQLITE_ROW, false = SQLITE_DONE. Иначе std::runtime_error.
-    bool step();
+    int64_t     column_int64(int col) const; // читает колонку как int64 (индекс 0-based)
+    std::string column_text(int col) const; // читает колонку как строку (NULL -> "")
+    bool        column_is_null(int col) const; // проверяет, что колонка равна SQL NULL
 
-    // Для повторного использования: bind + step заново.
-    void reset();
-
-    // Чтение колонок (0-based).
-    int64_t     column_int64(int col) const;
-    std::string column_text(int col) const;
-    bool        column_is_null(int col) const;
-
-    sqlite3_stmt* raw() const noexcept { return stmt_; }
+    sqlite3_stmt* raw() const noexcept { return stmt_; } // доступ к сырому указателю sqlite3_stmt
 
 private:
-    sqlite3_stmt* stmt_ = nullptr;
+    sqlite3_stmt* stmt_ = nullptr; // указатель на подготовленный запрос
 };

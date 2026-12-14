@@ -1,29 +1,17 @@
-#pragma once
+// TcpServer (.h) — сетевой сервер: acceptor-поток и пул воркеров для обработки соединений.
+//
+// Назначение: приём TCP-подключений через listen/accept и передача каждого соединения
+// в ThreadPool через пользовательский колбэк ClientHandler; управление жизненным циклом
+// (start/stop) с graceful shutdown.
+//
+// Особенности реализации (.h): порядок объявления полей гарантирует, что pool_ будет
+// уничтожен раньше listener_ (важно при исключении в конструкторе); stop() идемпотентен;
+// для пробуждения accept() используется ::shutdown(listener_.fd(), SHUT_RDWR).
 
-// TcpServer — acceptor-поток + пул worker'ов для обслуживания соединений.
-//
-// Модель:
-//   1. Конструктор: bind + listen на host:port. Порт можно узнать через port()
-//      (полезно для port=0 в тестах — ядро выделит эфемерный).
-//   2. start(): запустить acceptor-поток, который в цикле вызывает accept()
-//      и передаёт каждый Socket в pool.submit(...).
-//   3. stop(): graceful shutdown. Выставляет stop_, "будит" accept() через
-//      shutdown(), join'ит acceptor-поток, потом дожидается завершения
-//      in-flight handler'ов через pool.shutdown().
-//
-// Handler — std::function<void(Socket)>. TcpServer не знает, что делать
-// с клиентом: он передаёт владение Socket в worker, handler делает всё
-// остальное (читает кадры, парсит команды, отвечает). В фазе 5
-// BrokerServer подсунет туда ConnectionHandler.
-//
-// RAII: деструктор вызывает stop(). Порядок членов важен: listener_
-// объявлен до pool_, поэтому при выходе из конструктора (например,
-// bind() бросил) pool_ уничтожается ПЕРВЫМ — успевает shutdown'нуться,
-// пока listener_ ещё валиден.
+#pragma once
 
 #include "core/concurrency/ThreadPool.h"
 #include "core/net/Socket.h"
-
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -31,44 +19,28 @@
 #include <string>
 #include <thread>
 
-class TcpServer {
+class TcpServer { // принимает соединения и отправляет их в пул потоков
 public:
-    using ClientHandler = std::function<void(Socket)>;
+    using ClientHandler = std::function<void(Socket)>; // колбэк обработки одного клиента
 
-    // Создаёт слушающий сокет, bind, listen. НЕ запускает acceptor-поток
-    // (это start()). Бросает std::runtime_error при ошибке bind/listen
-    // или std::invalid_argument для пустого handler / n_workers == 0.
-    TcpServer(const std::string& host, uint16_t port,
-              std::size_t n_workers, ClientHandler handler);
+    TcpServer(const std::string& host, uint16_t port, std::size_t n_workers, ClientHandler handler); // bind+listen, без запуска acceptor (бросает при ошибке)
+    ~TcpServer(); // деструктор вызывает stop()
+    TcpServer(const TcpServer&) = delete; // запрет копирования (владеет потоками и сокетом)
+    TcpServer& operator=(const TcpServer&) = delete; // запрет присваивания
 
-    ~TcpServer();
-
-    TcpServer(const TcpServer&) = delete;
-    TcpServer& operator=(const TcpServer&) = delete;
-
-    // Запустить acceptor-поток. Идемпотентно (второй вызов — no-op).
-    void start();
-
-    // Graceful shutdown. Идемпотентно.
-    //   1. stop_ = true
-    //   2. ::shutdown(listen_fd, SHUT_RDWR) — разбудить accept()
-    //   3. join acceptor-поток
-    //   4. pool.shutdown() — дождаться in-flight handler'ов
-    void stop();
-
-    // Реальный порт (после bind port=0 — эфемерный).
-    uint16_t port() const noexcept { return port_; }
+    void start(); // запускает acceptor-поток (идемпотентно)
+    void stop(); // graceful shutdown: будит accept, join acceptor, останавливает пул (идемпотентно)
+    uint16_t port() const noexcept { return port_; } // фактический порт прослушивания (актуально при port=0)
 
 private:
-    void acceptor_loop();
+    void acceptor_loop(); // цикл acceptor: accept и submit задач в пул
 
-    const std::string host_;
-    uint16_t          port_;          // не const: обновляется в конструкторе после local_port()
-    const std::size_t n_workers_;
-    ClientHandler     handler_;
-
-    Socket            listener_;      // объявлен ДО pool_ — см. RAII выше
-    ThreadPool        pool_;
-    std::thread       acceptor_thread_;
-    std::atomic<bool> stop_{false};
+    const std::string host_; // адрес привязки
+    uint16_t port_; // фактический порт (обновляется после local_port)
+    const std::size_t n_workers_; // число воркеров пула
+    ClientHandler handler_; // пользовательский обработчик клиента
+    Socket listener_; // слушающий сокет (объявлен до pool_ для порядка разрушения)
+    ThreadPool pool_; // пул рабочих потоков
+    std::thread acceptor_thread_; // поток-acceptor
+    std::atomic<bool> stop_{false}; // флаг остановки (потокобезопасный)
 };

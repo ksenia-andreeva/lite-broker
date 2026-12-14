@@ -1,20 +1,13 @@
-#pragma once
+// BoundedQueue (.h) — потокобезопасная ограниченная очередь (шаблон, header-only).
+//
+// Назначение: буфер между производителями и потребителями с механизмом backpressure;
+// блокирует push при переполнении и pop при пустоте, поддерживает закрытие очереди.
+//
+// Особенности реализации (.h): синхронизация через std::mutex и две условные переменные
+// (not_empty_, not_full_); std::deque для O(1) на обоих концах; предикаты в wait()
+// защищают от ложных пробуждений; close() идемпотентен и будит все ожидающие потоки.
 
-// BoundedQueue<T> — потокобезопасная очередь с ограничением по размеру.
-//
-// Семантика:
-//   push(T)        — ждёт, пока освободится место, кладёт, будит not_empty.
-//   pop() -> T     — ждёт, пока появится элемент, забирает, будит not_full.
-//   try_pop()      — не блокируется: вернуть optional<T> (пусто, если пусто/закрыто).
-//   close()        — будит ВСЕХ ждущих и запрещает дальнейшие операции.
-//   is_closed()    — true после close().
-//   size()         — текущее число элементов (под локом).
-//
-// Почему header-only: это шаблон, тело должно быть видно в каждой точке
-// использования. В CMakeLists.txt добавлять не нужно.
-//
-// Почему std::deque: push_back/pop_front за O(1) с обоих концов,
-// не требует realloc'а всего буфера, как std::vector при росте.
+#pragma once
 
 #include <condition_variable>
 #include <cstddef>
@@ -25,101 +18,68 @@
 #include <utility>
 
 template <typename T>
-class BoundedQueue {
+class BoundedQueue { // очередь с фиксированной максимальной ёмкостью
 public:
-    explicit BoundedQueue(std::size_t capacity)
-        : capacity_(capacity) {
-        if (capacity_ == 0) {
-            throw std::invalid_argument("BoundedQueue: capacity must be > 0");
-        }
+    explicit BoundedQueue(std::size_t capacity) : capacity_(capacity) { // конструктор задаёт лимит элементов
+        if (capacity_ == 0) throw std::invalid_argument("BoundedQueue: capacity must be > 0"); // нулевая ёмкость запрещена
     }
 
-    // Запрещаем копирование: мьютекс и CV не копируются.
-    BoundedQueue(const BoundedQueue&) = delete;
-    BoundedQueue& operator=(const BoundedQueue&) = delete;
+    BoundedQueue(const BoundedQueue&) = delete; // запрет копирования (мьютекс и CV не копируются)
+    BoundedQueue& operator=(const BoundedQueue&) = delete; // запрет присваивания
 
-    // Положить элемент. Блокируется, если очередь полна.
-    // Бросает std::runtime_error, если очередь закрыта (close()).
-    // Если очередь закрыта и полна — приоритет у ошибки «закрыта»:
-    // producer должен узнать, что работать больше нельзя.
-    void push(T value) {
-        std::unique_lock<std::mutex> lk(mtx_);
-        not_full_.wait(lk, [this] {
-            return closed_ || q_.size() < capacity_;
-        });
-        if (closed_) {
-            throw std::runtime_error("BoundedQueue: push on closed queue");
-        }
-        q_.push_back(std::move(value));
-        not_empty_.notify_one();
+    void push(T value) { // кладёт элемент; блокируется, если очередь полна
+        std::unique_lock<std::mutex> lk(mtx_); // захват мьютекса для ожидания на CV
+        not_full_.wait(lk, [this] { return closed_ || q_.size() < capacity_; }); // ждёт места или закрытия (защита от ложных пробуждений)
+        if (closed_) throw std::runtime_error("BoundedQueue: push on closed queue"); // закрытая очередь не принимает данные
+        q_.push_back(std::move(value)); // добавляет элемент в конец
+        not_empty_.notify_one(); // будит одного ожидающего потребителя
     }
 
-    // Забрать элемент. Блокируется, если очередь пуста.
-    // Бросает std::runtime_error, если очередь закрыта и пуста.
-    T pop() {
-        std::unique_lock<std::mutex> lk(mtx_);
-        not_empty_.wait(lk, [this] {
-            return closed_ || !q_.empty();
-        });
-        if (q_.empty()) {
-            // Сюда попадаем только если closed_ == true и очередь пуста.
-            throw std::runtime_error("BoundedQueue: pop on closed empty queue");
-        }
-        T value = std::move(q_.front());
-        q_.pop_front();
-        not_full_.notify_one();
-        return value;
+    T pop() { // забирает элемент; блокируется, если очередь пуста
+        std::unique_lock<std::mutex> lk(mtx_); // захват мьютекса для ожидания на CV
+        not_empty_.wait(lk, [this] { return closed_ || !q_.empty(); }); // ждёт элемента или закрытия
+        if (q_.empty()) throw std::runtime_error("BoundedQueue: pop on closed empty queue"); // пустая закрытая очередь — ошибка
+        T value = std::move(q_.front()); // извлекает первый элемент
+        q_.pop_front(); // удаляет его из очереди
+        not_full_.notify_one(); // будит одного ожидающего производителя
+        return value; // возвращает элемент по значению/перемещением
     }
 
-    // Неблокирующая попытка забрать элемент.
-    // Возвращает std::nullopt, если очередь пуста или закрыта.
-    // Не бросает — удобно для циклов "пока есть работа, обрабатывай".
-    std::optional<T> try_pop() {
-        std::lock_guard<std::mutex> lk(mtx_);
-        if (q_.empty()) {
-            return std::nullopt;
-        }
-        T value = std::move(q_.front());
-        q_.pop_front();
-        not_full_.notify_one();
-        return value;
+    std::optional<T> try_pop() { // неблокирующая попытка извлечь элемент
+        std::lock_guard<std::mutex> lk(mtx_); // короткая блокировка без ожидания на CV
+        if (q_.empty()) return std::nullopt; // если пусто — возвращает пустой optional
+        T value = std::move(q_.front()); // извлекает первый элемент
+        q_.pop_front(); // удаляет его из очереди
+        not_full_.notify_one(); // уведомляет ожидающего производителя
+        return value; // возвращает элемент
     }
 
-    // Закрыть очередь. Будит всех ждущих. Идемпотентно.
-    // После close() push() и pop() бросают (если нечего/некуда),
-    // try_pop() возвращает nullopt.
-    void close() {
+    void close() { // закрывает очередь и будит всех ожидающих (идемпотентно)
         {
-            std::lock_guard<std::mutex> lk(mtx_);
-            closed_ = true;
+            std::lock_guard<std::mutex> lk(mtx_); // блокировка на время изменения флага
+            closed_ = true; // выставляет флаг закрытия
         }
-        // notify_all будим ПОСЛЕ отпускания лока — иначе разбуженный поток
-        // сразу встанет в очередь за мьютексом, который мы ещё держим.
-        // Это не баг, но лишняя задержка; notify под локом — антипаттерн.
-        not_empty_.notify_all();
-        not_full_.notify_all();
+        not_empty_.notify_all(); // будит всех потребителей (после отпускания лока)
+        not_full_.notify_all(); // будит всех производителей
     }
 
-    bool is_closed() const {
-        std::lock_guard<std::mutex> lk(mtx_);
-        return closed_;
+    bool is_closed() const { // проверяет, закрыта ли очередь
+        std::lock_guard<std::mutex> lk(mtx_); // защита чтения флага мьютексом
+        return closed_; // текущее состояние флага
     }
 
-    std::size_t size() const {
-        std::lock_guard<std::mutex> lk(mtx_);
-        return q_.size();
+    std::size_t size() const { // возвращает текущее число элементов
+        std::lock_guard<std::mutex> lk(mtx_); // защита чтения контейнера
+        return q_.size(); // размер очереди
     }
 
-    std::size_t capacity() const {
-        return capacity_;
-    }
+    std::size_t capacity() const { return capacity_; } // возвращает максимальную ёмкость (неизменна)
 
 private:
-    const std::size_t capacity_;
-
-    mutable std::mutex mtx_;
-    std::condition_variable not_empty_;
-    std::condition_variable not_full_;
-    std::deque<T> q_;
-    bool closed_ = false;
+    const std::size_t capacity_; // максимальное число элементов (const, не требует блокировки)
+    mutable std::mutex mtx_; // мьютекс для защиты q_ и closed_ (mutable для const-методов)
+    std::condition_variable not_empty_; // условная переменная «есть данные для чтения»
+    std::condition_variable not_full_; // условная переменная «есть место для записи»
+    std::deque<T> q_; // внутренний буфер элементов
+    bool closed_ = false; // флаг закрытия очереди (под mtx_)
 };
