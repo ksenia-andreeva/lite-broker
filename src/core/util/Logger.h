@@ -43,28 +43,32 @@ private:
     bool to_stdout_ = true; // флаг дублирования в stdout
 };
 
-#define LOG_DEBUG(comp, expr) do { \ // макрос DEBUG: проверяет уровень до форматирования
-    if (::Logger::instance().level() <= ::LogLevel::Debug) { \ // быстрый отсев по уровню
-        std::ostringstream _log_os; _log_os << expr; \ // форматирование сообщения
+// макрос DEBUG: проверяет уровень до форматирования
+#define LOG_DEBUG(comp, expr) do { \
+    if (::Logger::instance().level() <= ::LogLevel::Debug) { \
+        std::ostringstream _log_os; _log_os << expr; \
         ::Logger::instance().debug((comp), _log_os.str()); \
     } \
 } while (0)
 
-#define LOG_INFO(comp, expr) do { \ // макрос INFO
+// макрос INFO
+#define LOG_INFO(comp, expr) do { \
     if (::Logger::instance().level() <= ::LogLevel::Info) { \
         std::ostringstream _log_os; _log_os << expr; \
         ::Logger::instance().info((comp), _log_os.str()); \
     } \
 } while (0)
 
-#define LOG_WARN(comp, expr) do { \ // макрос WARN
+// макрос WARN
+#define LOG_WARN(comp, expr) do { \
     if (::Logger::instance().level() <= ::LogLevel::Warn) { \
         std::ostringstream _log_os; _log_os << expr; \
         ::Logger::instance().warn((comp), _log_os.str()); \
     } \
 } while (0)
 
-#define LOG_ERROR(comp, expr) do { \ // макрос ERROR
+// макрос ERROR
+#define LOG_ERROR(comp, expr) do { \
     if (::Logger::instance().level() <= ::LogLevel::Error) { \
         std::ostringstream _log_os; _log_os << expr; \
         ::Logger::instance().error((comp), _log_os.str()); \

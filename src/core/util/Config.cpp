@@ -25,7 +25,7 @@ std::string trim(const std::string& s) { // обрезает пробельны�
 [[noreturn]] void throw_parse(const std::string& path, size_t line, const std::string& what) { // бросает ошибку парсинга с контекстом
     std::ostringstream os;
     if (line > 0) os << path << ":" << line << ": "; // формат с номером строки для файла
-    else          os << path << ": "; // формат без строки для CLI
+    else os << path << ": "; // формат без строки для CLI
     os << what;
     throw std::runtime_error(os.str()); // бросает сформированное сообщение
 }
