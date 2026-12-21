@@ -19,19 +19,23 @@
 namespace {
 std::string timestamp_now() { // формирует текущую метку времени с миллисекундами
     using namespace std::chrono;
+
     auto now = system_clock::now();
     auto t = system_clock::to_time_t(now);
     auto ms = duration_cast<milliseconds>(now.time_since_epoch()) % 1000; // миллисекунды
+
     std::tm tm_buf{};
     localtime_r(&t, &tm_buf); // потокобезопасное преобразование времени
+
     std::ostringstream os;
     os << std::put_time(&tm_buf, "%Y-%m-%d %H:%M:%S") << "." << std::setfill('0') << std::setw(3) << ms.count(); // формат YYYY-MM-DD HH:MM:SS.mmm
+
     return os.str();
 }
 
 std::string to_upper(const std::string& s) { // приводит строку к верхнему регистру
     std::string r = s;
-    for (auto& c : r) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); // безопасное toupper
+    for (auto& c : r) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); 
     return r;
 }
 } // namespace
@@ -56,16 +60,19 @@ const char* level_name(LogLevel l) { // возвращает строковое 
 }
 
 Logger& Logger::instance() { // возвращает синглтон-логгер
-    static Logger l; // потокобезопасная инициализация (C++11)
+    static Logger l; // потокобезопасная инициализация
     return l;
 }
 
 void Logger::init(LogLevel level, const std::string& file_path, bool stdout_duplicate) { // инициализация логгера
+
     std::lock_guard<std::mutex> lk(mtx_); // блокирует смену состояния
     level_.store(level); // сохраняет уровень
     to_stdout_ = stdout_duplicate; // настраивает дублирование в stdout
+
     if (file_.is_open()) file_.close(); // закрывает предыдущий файл, если был
     file_.open(file_path, std::ios::out | std::ios::app); // открывает файл на дозапись
+
     if (!file_.is_open()) throw std::runtime_error("cannot open log file: " + file_path); // ошибка открытия файла
 }
 
@@ -74,13 +81,16 @@ LogLevel Logger::level() const { return level_.load(); } // атомарно ч�
 
 void Logger::log(LogLevel l, const std::string& component, const std::string& msg) { // запись одной строки лога
     if (l < level_.load()) return; // быстрый выход, если сообщение отфильтровано
+
     std::ostringstream os;
     os << "[" << timestamp_now() << "]" // временная метка
        << " [" << level_name(l) << "]" // уровень
        << " [" << std::this_thread::get_id() << "]" // ID потока
        << " [" << component << "] " << msg; // компонент и сообщение
+
     std::string line = os.str();
     std::lock_guard<std::mutex> lk(mtx_); // блокирует запись
+    
     if (to_stdout_) { std::cout << line << "\n"; std::cout.flush(); } // вывод в stdout с немедленным flush
     if (file_.is_open()) { // запись в файл, если открыт
         file_ << line << "\n";

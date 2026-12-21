@@ -11,12 +11,12 @@
 
 #include <cstdint>
 
-class PersistenceManager; // предварительное объявление для указателя
-class MessageQueue; // предварительное объявление для указателя
-class PendingBuffer; // предварительное объявление для указателя
-class DeliveryTracker; // предварительное объявление для указателя
+class PersistenceManager; 
+class MessageQueue; 
+class PendingBuffer; 
+class DeliveryTracker; 
 
-struct BrokerContext { // агрегатная структура зависимостей обработчика клиента
+struct BrokerContext { // структура зависимостей обработчика клиента
     PersistenceManager* pm = nullptr; // указатель на менеджер персистентности (запись сообщений и ACK)
     MessageQueue* mq = nullptr; // указатель на очередь сообщений (постановка PUBLISH в рабочем режиме)
     PendingBuffer* pb = nullptr; // указатель на буфер восстановленных сообщений (доставка при SUBSCRIBE)

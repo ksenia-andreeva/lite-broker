@@ -17,7 +17,8 @@
 #include <stdexcept>
 
 BrokerServer::BrokerServer(const Config& cfg) : cfg_(cfg), db_(cfg_.db_path) // конструктор: инициализация подсистем по порядку полей
-    , pm_(db_, cfg_.batch_interval_ms, cfg_.batch_size), message_queue_(static_cast<size_t>(cfg_.queue_capacity)) { // writer с параметрами батчинга и ограниченная очередь
+    , pm_(db_, cfg_.batch_interval_ms, cfg_.batch_size), message_queue_(static_cast<size_t>(cfg_.queue_capacity)) { 
+    
     if (cfg_.queue_capacity < 1) throw std::invalid_argument("queue_capacity must be >= 1"); // проверка валидности ёмкости очереди
 
     BrokerContext ctx{&pm_, &message_queue_, &pending_buffer_, &tracker_}; // контекст зависимостей для обработчиков
@@ -29,6 +30,7 @@ BrokerServer::BrokerServer(const Config& cfg) : cfg_(cfg), db_(cfg_.db_path) // 
             ConnectionHandler handler(std::move(client), registry_, ctx, id); // обработчик сессии забирает владение сокетом
             handler.run(); // блокирующий цикл обслуживания клиента
         });
+        
     LOG_INFO("broker", "BrokerServer constructed on port " << server_->port()); // логирует фактический порт (важно при port=0)
 }
 

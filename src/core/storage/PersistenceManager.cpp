@@ -19,10 +19,10 @@ int64_t now_ms() { // текущее время в миллисекундах Un
 }
 }  // namespace
 
-PersistenceManager::PersistenceManager(Database& db, int batch_interval_ms, int batch_size) // конструктор: валидирует параметры и готовит statements
+PersistenceManager::PersistenceManager(Database& db, int batch_interval_ms, int batch_size) // валидирует параметры и готовит statements
     : db_(db), batch_interval_ms_(batch_interval_ms), batch_size_(batch_size) {
-    if (batch_interval_ms_ < 1) throw std::invalid_argument("batch_interval_ms must be >= 1"); // положительный интервал
-    if (batch_size_ < 1)        throw std::invalid_argument("batch_size must be >= 1"); // ненулевой размер батча
+    if (batch_interval_ms_ < 1) throw std::invalid_argument("batch_interval_ms must be >= 1"); 
+    if (batch_size_ < 1) throw std::invalid_argument("batch_size must be >= 1"); // ненулевой размер батча
     {
         Statement s(db_.conn(), "SELECT COALESCE(MAX(id), 0) FROM messages;"); // инициализация счётчика по БД
         if (s.step()) next_id_.store(static_cast<uint64_t>(s.column_int64(0)) + 1); // следующий ID = MAX(id)+1
@@ -57,7 +57,7 @@ void PersistenceManager::stop() { // плавная остановка писа�
 void PersistenceManager::flush() { // ожидание записи всех операций, уже находящихся в очереди
     std::unique_lock<std::mutex> lk(mtx_); // блокировка состояния
     if (stopped_ || (queue_.empty() && !writer_.joinable())) return; // уже остановлен или писать нечего
-    if (queue_.empty()) return; // пустая очередь — возврат сразу
+    if (queue_.empty()) return; 
     flush_requested_ = true; // выставляет запрос flush
     cv_.notify_all(); // будит writer
     flush_cv_.wait(lk, [this] { return !flush_requested_; }); // ждёт, пока writer не подтвердит опустошение и запись
@@ -189,6 +189,7 @@ int64_t PersistenceManager::get_or_create_topic_id(const std::string& name) { //
     stmt_insert_topic_->step(); // INSERT OR IGNORE
     stmt_select_topic_->reset(); // сброс statement
     stmt_select_topic_->bind(1, name); // имя топика
+    
     int64_t id = 0;
     if (stmt_select_topic_->step()) id = stmt_select_topic_->column_int64(0); // читает id
     else throw std::runtime_error("topic_id not found after insert: " + name); // защита: топик должен существовать

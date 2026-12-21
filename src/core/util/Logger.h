@@ -6,6 +6,7 @@
 // Особенности реализации (.h): паттерн Singleton через локальный static;
 // уровень хранится в std::atomic для быстрой проверки без блокировки;
 // запись защищена std::mutex; макросы проверяют уровень до создания ostringstream.
+// Логирование синхронное.
 
 #pragma once
 
@@ -15,30 +16,35 @@
 #include <sstream>
 #include <string>
 
-enum class LogLevel { Debug = 0, Info = 1, Warn = 2, Error = 3 }; // порядок важен для сравнения уровней
+enum class LogLevel { Debug = 0, Info = 1, Warn = 2, Error = 3 }; 
 
 LogLevel parse_level(const std::string& s); // парсит строку в LogLevel (регистронезависимо, бросает при ошибке)
 const char* level_name(LogLevel l); // возвращает строковое имя уровня для формата лога
 
 class Logger { // синглтон-логгер, потокобезопасный
 public:
-    static Logger& instance(); // возвращает единственный экземпляр логгера
+    static Logger& instance(); // возврат единственный экземпляр логгера
+
     void init(LogLevel level, const std::string& file_path, bool stdout_duplicate = true); // открывает файл и задаёт уровень (бросает при ошибке открытия)
+
     void set_level(LogLevel l); // меняет минимальный уровень логирования
     LogLevel level() const; // возвращает текущий минимальный уровень
+
     void log(LogLevel l, const std::string& component, const std::string& msg); // фильтрует, форматирует и пишет строку лога
+
     void debug(const std::string& c, const std::string& m) { log(LogLevel::Debug, c, m); } // обёртка для DEBUG
     void info (const std::string& c, const std::string& m) { log(LogLevel::Info,  c, m); } // обёртка для INFO
     void warn (const std::string& c, const std::string& m) { log(LogLevel::Warn,  c, m); } // обёртка для WARN
     void error(const std::string& c, const std::string& m) { log(LogLevel::Error, c, m); } // обёртка для ERROR
-    ~Logger(); // деструктор: флашит открытый файл
-    Logger(const Logger&) = delete; // запрет копирования (синглтон и мьютекс)
-    Logger& operator=(const Logger&) = delete; // запрет присваивания
+
+    ~Logger(); 
+    Logger(const Logger&) = delete; 
+    Logger& operator=(const Logger&) = delete; 
 
 private:
-    Logger() = default; // приватный конструктор для Singleton
+    Logger() = default; // приватный конструктор 
     mutable std::mutex mtx_; // мьютекс для защиты записи в файл/stdout
-    std::atomic<LogLevel> level_{LogLevel::Info}; // текущий уровень логирования (атомарный для быстрого чтения)
+    std::atomic<LogLevel> level_{LogLevel::Info}; // текущий уровень логирования (атомарный)
     std::ofstream file_; // поток файла лога
     bool to_stdout_ = true; // флаг дублирования в stdout
 };

@@ -22,7 +22,7 @@ public:
     Socket(Socket&& other) noexcept; // перемещающий конструктор (передача владения)
     Socket& operator=(Socket&& other) noexcept; // перемещающее присваивание (закрывает старый fd)
 
-    int  fd()    const noexcept { return fd_; } // возвращает дескриптор
+    int fd() const noexcept { return fd_; } // возвращает дескриптор
     bool valid() const noexcept { return fd_ >= 0; } // проверяет валидность дескриптора
     void close() noexcept; // закрывает дескриптор (идемпотентно)
 

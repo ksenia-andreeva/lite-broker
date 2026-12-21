@@ -26,7 +26,7 @@ public:
     TcpServer(const std::string& host, uint16_t port, std::size_t n_workers, ClientHandler handler); // bind+listen, без запуска acceptor (бросает при ошибке)
     ~TcpServer(); // деструктор вызывает stop()
     TcpServer(const TcpServer&) = delete; // запрет копирования (владеет потоками и сокетом)
-    TcpServer& operator=(const TcpServer&) = delete; // запрет присваивания
+    TcpServer& operator=(const TcpServer&) = delete; 
 
     void start(); // запускает acceptor-поток (идемпотентно)
     void stop(); // graceful shutdown: будит accept, join acceptor, останавливает пул (идемпотентно)

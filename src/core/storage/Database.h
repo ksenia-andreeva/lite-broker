@@ -12,14 +12,14 @@
 #include <cstdint>
 #include <string>
 
-struct sqlite3; // предварительное объявление типа SQLite
+struct sqlite3; 
 
 class Database { // владелец соединения с файлом SQLite
 public:
     explicit Database(const std::string& path); // открывает/создаёт БД и выполняет миграцию
     ~Database(); // закрывает соединения текущего потока и основное соединение
-    Database(const Database&) = delete; // запрет копирования (владеет сырым sqlite3*)
-    Database& operator=(const Database&) = delete; // запрет присваивания
+    Database(const Database&) = delete;
+    Database& operator=(const Database&) = delete; 
 
     sqlite3* conn() const noexcept { return db_; } // основное соединение (для writer и тестов)
     sqlite3* thread_local_connection() const; // отдельное ленивое соединение для текущего потока (читатели)

@@ -22,7 +22,7 @@
 #include <unordered_map>
 #include <vector>
 
-class Statement; // предварительное объявление
+class Statement; 
 
 struct PendingMessage { // сообщение для очереди/восстановления
     uint64_t id = 0; // ID сообщения
@@ -37,17 +37,18 @@ struct PendingMessage { // сообщение для очереди/восста
 class PersistenceManager { // фоновый пакетный writer в БД
 public:
     PersistenceManager(Database& db, int batch_interval_ms, int batch_size); // конструктор (бросает при невалидных параметрах)
-    ~PersistenceManager(); // деструктор: вызывает stop()
-    PersistenceManager(const PersistenceManager&) = delete; // запрет копирования
-    PersistenceManager& operator=(const PersistenceManager&) = delete; // запрет присваивания
+    ~PersistenceManager(); 
+    PersistenceManager(const PersistenceManager&) = delete; 
+    PersistenceManager& operator=(const PersistenceManager&) = delete; 
 
-    void start(); // запускает поток-писатель (идемпотентно)
+    void start(); // запускает поток-писатель (идемпотентно - те один раз)
     void stop(); // останавливает писатель, дописывая остаток очереди (идемпотентно)
     void flush(); // ждёт записи всех уже поставленных в очередь операций
 
     uint64_t next_message_id() { return next_id_.fetch_add(1); } // атомарно выдаёт следующий ID сообщения
 
-    void enqueue_message(uint64_t id, const std::string& topic, const std::string& payload, const std::string& reply_to = "", const std::string& correlation_id = ""); // ставит INSERT сообщения в очередь
+    void enqueue_message(uint64_t id, const std::string& topic, const std::string& payload, 
+        const std::string& reply_to = "", const std::string& correlation_id = ""); // ставит INSERT сообщения в очередь
     void enqueue_ack(uint64_t id); // ставит UPDATE acked_at в очередь
     void enqueue_delivered(uint64_t id); // ставит инкремент delivered_count в очередь
 
@@ -80,6 +81,7 @@ private:
     std::condition_variable  cv_; // будит writer при появлении задач/stop/flush
     std::condition_variable  flush_cv_; // будит flush() после опустошения очереди и записи батча
     std::deque<WriteOp> queue_; // очередь операций записи
+    
     bool stop_ = false; // флаг остановки writer
     bool flush_requested_ = false; // флаг запроса flush
     bool stopped_ = false; // признак завершённого stop()

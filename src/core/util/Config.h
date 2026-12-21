@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <string>
 
-struct Config { // структура параметров запуска брокера
+struct Config {
     uint16_t port = 5555; // порт прослушивания TCP
     std::string db_path = "./broker.db"; // путь к файлу SQLite
     int pool_size = 4; // число рабочих потоков пула
@@ -24,6 +24,6 @@ struct Config { // структура параметров запуска бро
 
     static Config from_file(const std::string& path); // читает key=value из файла (бросает при ошибке формата/открытия)
     void apply_cli(int argc, char** argv); // перекрывает поля из argv (--key value / --key=value), пропускает --config
-    void validate() const; // проверяет диапазоны итогового конфига после мерджа источников
+    void validate() const; // проверяет диапазоны итогового конфига
     std::string to_string() const; // возвращает строку со всеми параметрами для логирования
 };

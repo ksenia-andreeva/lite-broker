@@ -11,15 +11,15 @@
 #include <cstdint>
 #include <string>
 
-struct sqlite3; // предварительное объявление
-struct sqlite3_stmt; // предварительное объявление
+struct sqlite3; 
+struct sqlite3_stmt; 
 
 class Statement { // RAII-обёртка для sqlite3_stmt
 public:
     Statement(sqlite3* db, const std::string& sql); // компилирует SQL, бросает при ошибке prepare
     ~Statement(); // освобождает statement через sqlite3_finalize
-    Statement(const Statement&) = delete; // запрет копирования (владеет stmt_)
-    Statement& operator=(const Statement&) = delete; // запрет присваивания
+    Statement(const Statement&) = delete; 
+    Statement& operator=(const Statement&) = delete; 
     Statement(Statement&& other) noexcept; // перемещение владения stmt_
     Statement& operator=(Statement&& other) noexcept; // перемещающее присваивание с финализацией старого
 
@@ -31,9 +31,9 @@ public:
     bool step(); // выполняет шаг: true при SQLITE_ROW, false при SQLITE_DONE, иначе исключение
     void reset(); // сбрасывает statement и очищает привязки для повторного использования
 
-    int64_t     column_int64(int col) const; // читает колонку как int64 (индекс 0-based)
+    int64_t column_int64(int col) const; // читает колонку как int64 (индекс 0-based)
     std::string column_text(int col) const; // читает колонку как строку (NULL -> "")
-    bool        column_is_null(int col) const; // проверяет, что колонка равна SQL NULL
+    bool column_is_null(int col) const; // проверяет, что колонка равна SQL NULL
 
     sqlite3_stmt* raw() const noexcept { return stmt_; } // доступ к сырому указателю sqlite3_stmt
 
